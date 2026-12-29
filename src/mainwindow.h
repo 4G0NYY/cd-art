@@ -1,40 +1,44 @@
-// A tool for burning visible pictures on a compact disc surfase
-// Copyright (C) 2008-2022 arduinocelentano
-
-//This program is free software: you can redistribute it and/or modify it under the terms
-//of the GNU General Public License as published by the Free Software Foundation,
-//either version 3 of the License, or (at your option) any later version.
-
-//This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
-//without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
-//See the GNU General Public License for more details.
-
-//You should have received a copy of the GNU General Public License along with this program.
-//If not, see <https://www.gnu.org/licenses/>.
-
-//main window class
-
-#ifndef MAINWINDOW_H
-#define MAINWINDOW_H
-
-#include "ui_mainwindow.h"
-
+#pragma once
 #include "cdpreview.h"
+#include "disc.h"
+#include <QFutureWatcher>
+#include <QtWidgets>
 
-class MainWindow: public QMainWindow, public Ui::MainWindow
-{
-Q_OBJECT
+class MainWindow : public QWidget {
 public:
-	MainWindow ( QWidget* parent=0 );
-public slots:
-    void loadImage(); //load pixmap from file
-    void createTrack(); //generate track
-    void about();
+    MainWindow();
+
 private:
-	CDPreview centralView;
-	QImage m_image;
-    QString m_path;
+    QWidget *toolbar = new QWidget;
+    CDPreview *preview = new CDPreview;
+    QTabWidget *tabs = new QTabWidget;
+    QComboBox *drive = new QComboBox, *profiles = new QComboBox;
+    QDoubleSpinBox *first = new QDoubleSpinBox, *delta = new QDoubleSpinBox,
+                   *radius = new QDoubleSpinBox;
+    QSpinBox *speed = new QSpinBox, *readSpeed = new QSpinBox, *minutes = new QSpinBox;
+    QCheckBox *noise = new QCheckBox("Random dithering");
+    QLabel *status = new QLabel("Ready"), *details = new QLabel;
+    QPushButton *cancel = new QPushButton("Cancel");
+    QProgressBar *bar = new QProgressBar;
+    QPlainTextEdit *log = new QPlainTextEdit;
+    QFutureWatcher<QString> render;
+    QTemporaryDir work;
+    QString probe, results;
+    QByteArray report;
+    void artworkTab();
+    void calibrationTab();
+    void writeTab();
+    Geometry geometry() const;
+    void setGeometry(Geometry g);
+    void refresh();
+    int sectors() const;
+    void start(QString text);
+    void finish(QString text);
+    void run(QString program, QStringList args, std::function<void(QString)> done);
+    void inspect(bool burn = false, bool data = false);
+    void exportTrack(bool burn);
+    void prepareDisc();
+    void measure(bool timing);
+    void importFit(QString file);
+    void closeEvent(QCloseEvent *event) override;
 };
-
-
-#endif

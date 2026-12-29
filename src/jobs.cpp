@@ -1,0 +1,224 @@
+#include "converter.h"
+#include "mainwindow.h"
+#include <QtConcurrentRun>
+
+void MainWindow::start(QString text) {
+    tabs->setEnabled(false);
+    toolbar->setEnabled(false);
+    preview->setEnabled(false);
+    status->setText(text);
+    log->appendPlainText(text);
+    bar->setRange(0, 0);
+}
+void MainWindow::finish(QString text) {
+    tabs->setEnabled(true);
+    toolbar->setEnabled(true);
+    preview->setEnabled(true);
+    cancel->hide();
+    status->setText(text);
+    log->appendPlainText(text);
+    bar->setRange(0, 100);
+    bar->setValue(0);
+}
+
+void MainWindow::run(QString program, QStringList args, std::function<void(QString)> done) {
+    auto process = new QProcess(this);
+    report.clear();
+    if (program == probe) {
+        cancel->show();
+        connect(cancel, &QPushButton::clicked, process, &QProcess::terminate);
+    }
+    auto env = QProcessEnvironment::systemEnvironment();
+    env.insert("LC_ALL", "C");
+    env.insert("PYTHONUNBUFFERED", "1");
+    process->setProcessEnvironment(env);
+    process->setWorkingDirectory(results);
+    process->setProcessChannelMode(QProcess::MergedChannels);
+    log->appendPlainText(program + " " + args.join(" "));
+    connect(process, &QProcess::readyRead, this, [this, process] {
+        auto chunk = process->readAll();
+        if (report.size() < 1024 * 1024)
+            report.append(chunk);
+        log->moveCursor(QTextCursor::End);
+        log->insertPlainText(QString::fromLocal8Bit(chunk).replace('\r', '\n'));
+        log->ensureCursorVisible();
+    });
+    connect(process, &QProcess::errorOccurred, this, [this, process](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        log->show();
+        log->appendPlainText(process->errorString());
+        finish("Cannot start " + QFileInfo(process->program()).fileName() + ". Check installation.");
+        process->deleteLater();
+    });
+    connect(process, &QProcess::finished, this,
+            [this, process, done](int code, QProcess::ExitStatus exit) {
+                process->deleteLater();
+                if (code || exit != QProcess::NormalExit) {
+                    log->show();
+                    finish(QFileInfo(process->program()).fileName() + " failed. See Activity.");
+                    return;
+                }
+                cancel->hide();
+                done(QString::fromLocal8Bit(report));
+            });
+    process->start(program, args);
+}
+
+void MainWindow::inspect(bool burn, bool data) {
+    if (drive->currentText().isEmpty()) {
+        finish("Connect a recorder and click Refresh.");
+        return;
+    }
+    start("Checking disc…");
+    auto dev = "dev=" + drive->currentText();
+    run("cdrecord", {"-v", dev, "-minfo"}, [=, this](QString report) {
+        int capacity = blankCapacity(report);
+        if (!burn) {
+            log->show();
+            finish(capacity ? QString("Blank CD • %1 writable sectors").arg(capacity)
+                            : "See Activity for media details.");
+            return;
+        }
+        int needed = data ? 355500 : sectors();
+        QString path = work.filePath(data ? "measure.iso" : "art.raw");
+        if (capacity < needed || QFileInfo(path).size() != needed * (data ? 2048 : 2352)) {
+            log->show();
+            finish("Write blocked. Check image size and insert a blank CD with sufficient capacity.");
+            return;
+        }
+        QString prompt = QString("Write %1 to %2 at %3×?\n\n%4 sectors available, %5 needed. This "
+                                 "consumes the blank disc.%6")
+                             .arg(data ? "a random-data measurement disc" : "the current artwork",
+                                  drive->currentText())
+                             .arg(speed->value())
+                             .arg(capacity)
+                             .arg(needed)
+                             .arg(data ? "" : "\nNever play this audio track. It contains loud noise.");
+        if (QMessageBox::warning(this, "Confirm disc write", prompt,
+                                 QMessageBox::Yes | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) != QMessageBox::Yes) {
+            finish("Write canceled.");
+            return;
+        }
+        start("Writing disc. Keep the drive connected.");
+        log->show();
+        run("cdrecord",
+            {"-v", dev, "speed=" + QString::number(speed->value()), "-dao", data ? "-xa" : "-audio",
+             path},
+            [this, data](QString) {
+                finish(data ? "Measurement disc written. Reinsert it and check timing."
+                            : "Artwork written. Do not play the disc.");
+            });
+    });
+}
+
+void MainWindow::exportTrack(bool burn) {
+    if (geometry().outer(sectors()) > 60) {
+        finish("Track extends past the rim. Check geometry or reduce length.");
+        return;
+    }
+    if (burn && (drive->currentText().isEmpty() || !work.isValid())) {
+        finish("A recorder and writable temporary folder are required.");
+        return;
+    }
+    QString path = burn ? work.filePath("art.raw")
+                        : QFileDialog::getSaveFileName(this, "Export audio track", "art.raw",
+                                                       "Raw CD audio (*.raw)");
+    if (path.isEmpty())
+        return;
+    if (QStorageInfo(QFileInfo(path).absolutePath()).bytesAvailable() < qint64(sectors()) * 2352) {
+        finish("Not enough space for the track.");
+        return;
+    }
+    start("Rendering audio track…");
+    bar->setRange(0, 100);
+    bar->setValue(0);
+    cancel->show();
+    connect(
+        &render, &QFutureWatcher<QString>::finished, this,
+        [this, burn, path] {
+            cancel->hide();
+            if (render.isCanceled()) {
+                finish("Render canceled.");
+                return;
+            }
+            auto error = render.result();
+            if (!error.isEmpty()) {
+                finish("Export failed: " + error);
+                return;
+            }
+            if (burn)
+                inspect(true);
+            else {
+                log->appendPlainText(path);
+                finish("Track exported. Do not play the audio.");
+            }
+        },
+        Qt::SingleShotConnection);
+    render.setFuture(QtConcurrent::run(renderTrack, preview->artwork(3000), geometry(), sectors(),
+                                       noise->isChecked(), path));
+}
+
+void MainWindow::prepareDisc() {
+    if (!work.isValid() || drive->currentText().isEmpty()) {
+        finish("A recorder and writable temporary folder are required.");
+        return;
+    }
+    start("Preparing random data…");
+    QString path = work.filePath("measure.iso");
+    QFile::remove(path);
+    run(probe, {"random", "--media", "cd", "--sectors", "355500", "--output", path},
+        [this](QString) { inspect(true, true); });
+}
+
+void MainWindow::measure(bool timing) {
+    auto device = drive->currentText();
+    if (device.isEmpty()) {
+        finish("Connect a recorder and click Refresh.");
+        return;
+    }
+    start("Checking measurement disc…");
+    run("cdrecord", {"-v", "dev=" + device, "-minfo"}, [=, this](QString report) {
+        if (!report.contains(QRegularExpression("Mounted media type:\\s+CD-RW?\\s")) ||
+            !report.contains(QRegularExpression("\\d+\\s+\\d+\\s+Data\\s+")) ||
+            report.contains(QRegularExpression("\\d+\\s+\\d+\\s+Audio\\s+"))) {
+            finish("Insert a random-data CD. Audio and blank discs cannot be measured.");
+            return;
+        }
+        auto out = results + "/" + QUuid::createUuid().toString(QUuid::WithoutBraces);
+        start(timing ? "Checking drive timing…" : "Measuring geometry…");
+        log->show();
+        run(probe,
+            {timing ? "timing" : "geo", "--media", "cd", "--drive", device, "--speed",
+             QString::number(readSpeed->value()) + "x", "--out", out},
+            [=, this](QString output) {
+                if (timing) {
+                    finish(output.contains("Rotation: CAV")
+                               ? "CAV rotation detected. Measure at the same speed."
+                               : "CAV unconfirmed. Check Activity or try a different read speed.");
+                    return;
+                }
+                QDirIterator files(out, {"summary.json"}, QDir::Files, QDirIterator::Subdirectories);
+                if (files.hasNext())
+                    importFit(files.next());
+                else
+                    finish("No geometry summary found.");
+            });
+    });
+}
+void MainWindow::importFit(QString path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        finish(file.errorString());
+        return;
+    }
+    auto g = measurement(file.readAll());
+    if (!g) {
+        finish("Expected a complete, real CD data measurement from disc-probe.");
+        return;
+    }
+    setGeometry(*g);
+    tabs->setCurrentIndex(2);
+    finish("Measurement applied. Test spokes before saving the profile.");
+}
