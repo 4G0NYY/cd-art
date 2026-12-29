@@ -220,14 +220,19 @@ void MainWindow::artworkTab() {
 }
 
 Geometry MainWindow::geometry() const {
+    // The editor rounds values for display. Use the full calibration until a field is edited.
+    const auto values = profiles->currentData().toList();
+    if (values.size() >= 3)
+        return {values[0].toDouble(), values[1].toDouble(), values[2].toDouble(), curve};
     return {first->value(), delta->value(), radius->value(), curve};
 }
 int MainWindow::sectors() const { return minutes->value() * 4500; }
-void MainWindow::setGeometry(Geometry g) {
+void MainWindow::setGeometry(Geometry g, int profile) {
     curve = g.curve;
     first->setValue(g.first);
     delta->setValue(g.delta);
     radius->setValue(g.radius);
+    profiles->setCurrentIndex(profile);
     refresh();
 }
 void MainWindow::refresh() {
@@ -267,12 +272,10 @@ void MainWindow::writeTab() {
         auto data = QJsonDocument::fromJson(preset.readAll()).object();
         auto correction = AngleCurve::parse(data["spline"].toObject());
         if (correction) {
-            Geometry measured{data["first"].toDouble(), data["delta"].toDouble(),
-                              data["radius"].toDouble(), *correction};
-            auto tuned = measured;
-            tuned.first += data["photoFirstOffset"].toDouble();
-            add("CD-R 97-17-06 (photo tuned)", tuned);
-            add("CD-R 97-17-06 (measured)", measured);
+            const double delta = data["delta"].toDouble();
+            const double radius = data["radius"].toDouble();
+            add(data["name"].toString(), {data["first"].toDouble(), delta, radius, *correction});
+            add("CD-R 97-17-06 (measured)", {data["measuredFirst"].toDouble(), delta, radius, *correction});
         }
     }
     QSettings saved;
@@ -314,8 +317,7 @@ void MainWindow::writeTab() {
             }
             g.curve = *savedCurve;
         }
-        setGeometry(g);
-        profiles->setCurrentIndex(i);
+        setGeometry(g, i);
     };
     connect(profiles, &QComboBox::activated, this, load);
     button("Save as new profile…", box, [=, this] {

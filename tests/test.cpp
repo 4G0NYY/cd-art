@@ -13,13 +13,13 @@ private slots:
         MainWindow window;
         auto profiles = window.findChild<QComboBox *>("profiles");
         QVERIFY(profiles);
-        int index = profiles->findText("CD-R 97-17-06 (measured)");
+        int index = profiles->findText("imation CD-R");
         QVERIFY(index >= 0);
         profiles->setCurrentIndex(index);
         profiles->activated(index);
         auto data = profiles->currentData().toList();
         QCOMPARE(data.size(), 4);
-        QCOMPARE(data[0].toDouble(), 23152.436277595534);
+        QVERIFY(data[0].toDouble() == 23152.436277595534 + 0.133);
         QCOMPARE(data[1].toDouble(), 1.3820185700273255);
         QCOMPARE(data[2].toDouble(), 25.066086399020534);
         auto curve = AngleCurve::parse(QJsonDocument::fromJson(data[3].toByteArray()).object());
@@ -29,12 +29,12 @@ private slots:
         QVERIFY(qAbs(curve->degrees(54) - 3.5747405304) < 1e-8);
         auto preview = window.findChild<CDPreview *>();
         QVERIFY(preview);
-        QCOMPARE(preview->inner, 25.06609);
-        auto tuned = profiles->findText("CD-R 97-17-06 (photo tuned)");
-        QVERIFY(tuned >= 0);
-        auto adjusted = profiles->itemData(tuned).toList();
-        QCOMPARE(adjusted[0].toDouble(), data[0].toDouble() + 0.133);
-        QCOMPARE(adjusted.mid(1), data.mid(1));
+        QCOMPARE(preview->inner, data[2].toDouble());
+        int measured = profiles->findText("CD-R 97-17-06 (measured)");
+        QVERIFY(measured >= 0);
+        auto original = profiles->itemData(measured).toList();
+        QCOMPARE(original[0].toDouble(), 23152.436277595534);
+        QCOMPARE(original.mid(1), data.mid(1));
     }
     void capacity() {
         QCOMPARE(blankCapacity(blank), 359849);

@@ -30,7 +30,7 @@ private:
     void calibrationTab();
     void writeTab();
     Geometry geometry() const;
-    void setGeometry(Geometry g);
+    void setGeometry(Geometry g, int profile = -1);
     void refresh();
     int sectors() const;
     void start(QString text);

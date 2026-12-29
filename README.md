@@ -58,9 +58,11 @@ uv pip install --python .\probe\Scripts\python.exe 'git+https://github.com/Ashle
 
 Select the drive letter and close other disc software. If the drive is missing, use **Refresh**. Windows hardware writes remain unverified. Check spokes on a spare disc when switching recorders or write modes.
 
-## Measured CD-R profile
+## imation CD-R
 
-Under **Write**, choose **CD-R 97-17-06 (photo tuned)** to try a +0.133 byte first-turn adjustment estimated from a photographed burn. **CD-R 97-17-06 (measured)** retains the original fit. Both use the same pitch curve. The **Angle correction active** indicator confirms the embedded curve is in use. This profile came from one batch with ATIP `97:17:06` and lead-out `79:59:74` on a PLDS DA8AESH. The reference burns used 79 minutes at 16×. Match the media and use a supported speed. Other batches can differ even with the same ATIP.
+Under **Write**, select **imation CD-R**. A 79-minute burn at 16× on a PLDS DA8AESH confirmed the artwork alignment for a batch with ATIP `97:17:06` and lead-out `79:59:74`. Other batches can differ even with the same ATIP.
+
+The preset includes the +0.133 byte first-turn correction. **CD-R 97-17-06 (measured)** retains the original measurement for comparison. Both use the same pitch curve. Look for **Angle correction active** in the preview.
 
 ## Make a disc
 

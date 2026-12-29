@@ -1,6 +1,7 @@
 {
-  "photoFirstOffset": 0.133,
-  "first": 23152.436277595534,
+  "name": "imation CD-R",
+  "first": 23152.569277595536,
+  "measuredFirst": 23152.436277595534,
   "delta": 1.3820185700273255,
   "radius": 25.066086399020534,
   "spline": {
