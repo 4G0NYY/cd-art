@@ -27,6 +27,52 @@ private slots:
         QVERIFY(!measurement(QByteArray(json).replace("\"fit\"", "\"simulated\":true,\"fit\"")));
         QVERIFY(!measurement("{}"));
     }
+    void angleCorrection() {
+        const QByteArray summary = R"({"fit":{"media":"cd","completion_status":"target_reached",
+            "u":90937,"v":5.7,"r0_mm_at_bit":25.25,"varying_pitch":true,
+            "correction_file":"correction.json","correction_validation":{"independent_checks":14}}})";
+        const QByteArray curve = R"({"kind":"angle-correction","geo_fit":{"u":90937,"v":5.7},
+            "radius_valid_mm":[26,56],"validation":{"independent_checks":14},
+            "spline":{"k":3,"t":[26,26,26,26,56,56,56,56],"c":[90,100,110,120,0,0,0,0]}})";
+        QVERIFY(!measurement(summary));
+        QVERIFY(!measurement(summary, QByteArray(curve).replace("90937", "90938")));
+        QVERIFY(!measurement(summary, QByteArray(curve).replace("14", "0")));
+        QVERIFY(!measurement(summary, QByteArray(curve).replace("26,26", "26,57")));
+        QVERIFY(!measurement(QByteArray(summary).replace("target_reached", "correction_unvalidated"),
+                             curve));
+        auto g = measurement(summary, curve);
+        QVERIFY(g);
+        QCOMPARE(g->curve.degrees(25), 90.);
+        QCOMPARE(g->curve.degrees(41), 105.);
+        QCOMPARE(g->curve.degrees(57), 120.);
+        auto restored = AngleCurve::parse(g->curve.json());
+        QVERIFY(restored);
+        QCOMPARE(restored->degrees(36), 100.);
+        QTemporaryDir tmp;
+        QVERIFY(tmp.isValid());
+        QImage split(3000, 3000, QImage::Format_Grayscale8);
+        split.fill(0);
+        memset(split.bits(), 255, 1500 * split.bytesPerLine());
+        auto path = tmp.filePath("corrected.raw");
+        auto job = QtConcurrent::run(renderTrack, split, *g, 2, false, path);
+        QCOMPARE(job.result(), QString());
+        QFile file(path);
+        QVERIFY(file.open(QFile::ReadOnly));
+        QCOMPARE(file.readAll().right(1500), QByteArray(1500, '\xaa'));
+    }
+
+    void splineSpans() {
+        auto curve = AngleCurve::parse({{"k", 3},
+                                        {"t", QJsonArray{25, 25, 25, 25, 32, 47, 58, 58, 58, 58}},
+                                        {"c", QJsonArray{17, 12, 3, -2, -28, 9}}});
+        QVERIFY(curve);
+        QVERIFY(qAbs(curve->degrees(27) - 13.20102964) < 1e-7);
+        QVERIFY(qAbs(curve->degrees(32) - 6.84641873) < 1e-7);
+        QVERIFY(qAbs(curve->degrees(42) + 2.41136893) < 1e-7);
+        QVERIFY(qAbs(curve->degrees(47) + 9.94871795) < 1e-7);
+        QVERIFY(qAbs(curve->degrees(53) + 16.58120942) < 1e-7);
+    }
+
     void track() {
         QTemporaryDir tmp;
         QVERIFY(tmp.isValid());

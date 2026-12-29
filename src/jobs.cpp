@@ -213,9 +213,14 @@ void MainWindow::importFit(QString path) {
         finish(file.errorString());
         return;
     }
-    auto g = measurement(file.readAll());
+    QFile correction(QFileInfo(path).dir().filePath("correction.json"));
+    QByteArray curve;
+    if (correction.open(QIODevice::ReadOnly))
+        curve = correction.readAll();
+    auto g = measurement(file.readAll(), curve);
     if (!g) {
-        finish("Expected a complete, real CD data measurement from disc-probe.");
+        finish("Check the CD measurement and its matching correction.json. Incomplete fits cannot be "
+               "used.");
         return;
     }
     setGeometry(*g);

@@ -39,6 +39,12 @@ The app checks file length and recorder exit status. It cannot verify how the ph
 3. Select **Calibration spokes** in Artwork. Burn another blank from the same batch at full length. Follow a spoke from 27 to 55 mm radius and estimate how far it turns. Enter the signed angle in Calibrate and apply the correction. If twist increases, undo the correction and try the opposite sign. This approximation depends on the disc geometry. Use **Contrast rings** to check visibility independently of angle.
 4. Retest on fresh media and save the tuned profile under Write. Keep measurements and blanks from different batches separate.
 
+### Variable pitch
+
+If disc-probe detects a change in pitch, keep its `correction.json` beside `summary.json`. Import the summary under **Calibrate**. The preview header shows **Angle correction active** when the renderer will apply the curve. Saving a profile embeds the curve, including when you adjust the first turn for spoke alignment. Choosing a standard profile clears the curve.
+
+CD Art requires a completed fit with matching geometry and validation results. It holds the correction at the closest endpoint beyond the measured radii. Read timing alone cannot determine the absolute track offset, so check spokes on another blank before committing artwork.
+
 ## Tests
 
 ```sh

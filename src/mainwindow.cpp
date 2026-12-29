@@ -203,9 +203,12 @@ void MainWindow::artworkTab() {
     button("Continue to disc settings   →", box, [this] { tabs->setCurrentIndex(2); }, true);
 }
 
-Geometry MainWindow::geometry() const { return {first->value(), delta->value(), radius->value()}; }
+Geometry MainWindow::geometry() const {
+    return {first->value(), delta->value(), radius->value(), curve};
+}
 int MainWindow::sectors() const { return minutes->value() * 4500; }
 void MainWindow::setGeometry(Geometry g) {
+    curve = g.curve;
     first->setValue(g.first);
     delta->setValue(g.delta);
     radius->setValue(g.radius);
@@ -220,7 +223,8 @@ void MainWindow::refresh() {
         QString("<b style='color:#8ae1d0'>PREVIEW</b>&nbsp;&nbsp;&nbsp;%1 to %2 mm　 •　 %3 min")
             .arg(g.radius, 0, 'f', 1)
             .arg(g.outer(sectors()), 0, 'f', 1)
-            .arg(minutes->value()));
+            .arg(minutes->value()) +
+        (curve.empty() ? "" : "   •   Angle correction active"));
 }
 
 void MainWindow::writeTab() {
@@ -231,7 +235,10 @@ void MainWindow::writeTab() {
     box->addWidget(hint("Disc profile"));
     box->addWidget(profiles);
     auto add = [this](QString name, Geometry g) {
-        profiles->addItem(name, QVariantList{g.first, g.delta, g.radius});
+        QVariantList values{g.first, g.delta, g.radius};
+        if (!g.curve.empty())
+            values.append(QJsonDocument(g.curve.json()).toJson(QJsonDocument::Compact));
+        profiles->addItem(name, values);
     };
     add("Verbatim CD-R 52× · CMC 97m26s66f", {23347.02, 1.3899902, 25.2766});
     add("Verbatim CD-RW 8–10× · SERL 1", {22951.52, 1.3865961, 24.5});
@@ -260,9 +267,19 @@ void MainWindow::writeTab() {
     field("Start radius (mm)", radius, 22, 28, 5);
     auto load = [this](int i) {
         auto v = profiles->itemData(i).toList();
-        if (v.size() != 3)
+        if (v.size() != 3 && v.size() != 4)
             return;
-        setGeometry({v[0].toDouble(), v[1].toDouble(), v[2].toDouble()});
+        Geometry g{v[0].toDouble(), v[1].toDouble(), v[2].toDouble()};
+        if (v.size() == 4) {
+            auto savedCurve = AngleCurve::parse(QJsonDocument::fromJson(v[3].toByteArray()).object());
+            if (!savedCurve) {
+                profiles->setCurrentIndex(-1);
+                finish("Invalid saved correction curve. Profile was not loaded.");
+                return;
+            }
+            g.curve = *savedCurve;
+        }
+        setGeometry(g);
         profiles->setCurrentIndex(i);
     };
     connect(profiles, &QComboBox::activated, this, load);
@@ -305,7 +322,7 @@ void MainWindow::calibrationTab() {
     box->addWidget(hint("1   Use a blank 80-minute CD from your batch. This step consumes one disc."));
     button("Create measurement disc…", box, [this] { prepareDisc(); });
     box->addWidget(hint("2   Reinsert the random-data disc. Never measure an audio disc. Check timing "
-                        "for CAV rotation before measuring (5 to 30 min)."));
+                        "for CAV rotation. Uneven pitch can take over an hour to measure."));
     auto form = new QFormLayout;
     readSpeed->setRange(1, 52);
     readSpeed->setValue(8);

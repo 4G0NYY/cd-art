@@ -63,6 +63,7 @@ void renderTrack(QPromise<QString> &job, QImage image, Geometry geometry, int se
     int written = 0;
     int total = sectors * 2352;
     double end = 0;
+    const double pitch = geometry.radius * geometry.delta / (geometry.first - geometry.delta / 2);
     std::minstd_rand random(1);
     job.setProgressRange(0, 100);
     for (int turn = 0; written < total; ++turn) {
@@ -72,9 +73,13 @@ void renderTrack(QPromise<QString> &job, QImage image, Geometry geometry, int se
         double length = geometry.first + turn * geometry.delta;
         end += length;
         int count = qMin(total, int(end)) - written;
-        double angle = 2 * M_PI / length;
+        double radius = geometry.radius + turn * pitch;
+        // Image rows increase downward. Disc-probe defines positive correction counterclockwise.
+        double phase = -geometry.curve.degrees(radius) * M_PI / 180;
+        double nextPhase = -geometry.curve.degrees(radius + pitch) * M_PI / 180;
+        double angle = (2 * M_PI + nextPhase - phase) / length;
         double cs = std::cos(angle), sn = std::sin(angle);
-        double x = 25 * geometry.radius * length / geometry.first, y = 0;
+        double x = 25 * radius * std::cos(phase), y = 25 * radius * std::sin(phase);
         for (int i = 0; i < count; ++i) {
             int px = int(1500 + x), py = int(1500 + y);
             int gray =

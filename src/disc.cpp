@@ -1,4 +1,5 @@
 #include "disc.h"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -7,10 +8,10 @@
 double Geometry::outer(int sectors) const {
     double a = first - delta / 2;
     double turns = (std::sqrt(a * a + 2 * delta * 2352 * sectors) - a) / delta;
-    return radius * (1 + turns * delta / first);
+    return radius * (1 + turns * delta / a);
 }
 
-std::optional<Geometry> measurement(const QByteArray &json) {
+std::optional<Geometry> measurement(const QByteArray &json, const QByteArray &correction) {
     auto root = QJsonDocument::fromJson(json).object();
     auto fit = root["fit"].toObject();
     if (root["simulated"].toBool() || root.contains("stopped") || fit["media"] != "cd" ||
@@ -22,7 +23,25 @@ std::optional<Geometry> measurement(const QByteArray &json) {
     double radius = fit["r0_mm_at_bit"].toDouble();
     if (first < 18000 || first > 30000 || delta < 0.8 || delta > 2 || radius < 22 || radius > 28)
         return {};
-    return Geometry{first, delta, radius};
+    if (!fit["varying_pitch"].toBool() && !fit.contains("correction_file") &&
+        !fit.contains("correction_validation"))
+        return Geometry{first, delta, radius};
+
+    auto doc = QJsonDocument::fromJson(correction).object();
+    auto source = doc["geo_fit"].toObject();
+    auto bounds = doc["radius_valid_mm"].toArray();
+    auto spline = doc["spline"].toObject();
+    auto knots = spline["t"].toArray();
+    if (fit["correction_file"] != "correction.json" || doc["kind"] != "angle-correction" ||
+        source["u"] != fit["u"] || source["v"] != fit["v"] ||
+        doc["validation"].toObject()["independent_checks"].toInt() < 1 ||
+        doc["validation"] != fit["correction_validation"] || bounds.size() != 2 || knots.isEmpty() ||
+        bounds.first() != knots.first() || bounds.last() != knots.last())
+        return {};
+    auto curve = AngleCurve::parse(spline);
+    if (!curve)
+        return {};
+    return Geometry{first, delta, radius, *curve};
 }
 
 int blankCapacity(const QString &report) {

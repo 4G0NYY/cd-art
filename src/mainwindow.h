@@ -22,6 +22,7 @@ private:
     QProgressBar *bar = new QProgressBar;
     QPlainTextEdit *log = new QPlainTextEdit;
     QFutureWatcher<QString> render;
+    AngleCurve curve;
     QTemporaryDir work;
     QString probe, results;
     QByteArray report;
