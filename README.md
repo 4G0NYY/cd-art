@@ -1,5 +1,9 @@
 # CD Art
 
+
+Possible Result (burnt with this very software)
+![Demo Art showing Fatui Harbingers burnt on CD](demo_art.jpg)
+
 Compose visible artwork for the recording side of a CD-R or blank CD-RW. This desktop fork of [CDImage](https://github.com/arduinocelentano/cdimage) combines a Qt 6 editor, drive measurements, disc profiles, raw track export and writing.
 
 **Never play an artwork disc or its raw track. The audio encodes the image as loud noise.**
