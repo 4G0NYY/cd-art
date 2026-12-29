@@ -20,6 +20,11 @@ mkdir -p build
 ./build/cd-art
 ```
 
+```sh
+# install cdrtools, a prerequisite for burning:
+sudo pacman -S cdrtools
+```
+
 For drive measurements, install [disc-probe](https://github.com/Ashley-QwQ/disc-probe) with Python 3.11 or newer. The application checks beside the executable for `probe/bin/python`, then searches PATH for `disc-probe`. This is the revision used in testing.
 
 ```sh
