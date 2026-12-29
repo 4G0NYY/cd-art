@@ -50,7 +50,7 @@ const int delays[24] = {-24 * (3),
                         22 - 24 * (26 * D + 1),
                         22 - 24 * (27 * D) + 1};
 void renderTrack(QPromise<QString> &job, QImage image, Geometry geometry, int sectors, bool noise,
-                 QString path) {
+                 QString path, QSysInfo::Endian order) {
     QSaveFile output(path);
     if (!output.open(QIODevice::WriteOnly)) {
         job.addResult(output.errorString());
@@ -93,9 +93,15 @@ void renderTrack(QPromise<QString> &job, QImage image, Geometry geometry, int se
                 frame = (frame + 24) % ringSize;
                 memcpy(sector + (written % 2352 - 23), ring + frame, 24);
             }
-            if (++written % 2352 == 0 && output.write(sector, sizeof sector) != sizeof sector) {
-                job.addResult(output.errorString());
-                return;
+            if (++written % 2352 == 0) {
+                // IMAPI2 expects headerless WAV samples. Exported raw CD audio is big-endian.
+                if (order == QSysInfo::LittleEndian)
+                    for (int j = 0; j < 2352; j += 2)
+                        std::swap(sector[j], sector[j + 1]);
+                if (output.write(sector, sizeof sector) != sizeof sector) {
+                    job.addResult(output.errorString());
+                    return;
+                }
             }
             double next = x * cs - y * sn;
             y = x * sn + y * cs;

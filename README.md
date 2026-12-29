@@ -16,7 +16,7 @@ mkdir -p build
 ./build/cd-art
 ```
 
-For drive measurements, install [disc-probe](https://github.com/Ashley-QwQ/disc-probe) with Python 3.11 or newer. The application checks beside the executable for `probe/bin/disc-probe`, then searches PATH. This is the revision used in testing.
+For drive measurements, install [disc-probe](https://github.com/Ashley-QwQ/disc-probe) with Python 3.11 or newer. The application checks beside the executable for `probe/bin/python`, then searches PATH for `disc-probe`. This is the revision used in testing.
 
 ```sh
 uv venv build/probe
@@ -45,11 +45,22 @@ To run outside the Qt prompt, use [windeployqt](https://doc.qt.io/qt-6/windows-d
 windeployqt --release bin\cd-art.exe
 ```
 
-On Windows, use the editor, built-in profiles, measurement import and **Export raw track**. Direct recorder access and drive measurements currently use Linux device paths. To write an export, transfer the raw file to a recorder that accepts big-endian stereo CD audio and use disc-at-once mode. Disable normalization and other audio processing.
+### Windows recorder setup
+
+CD Art lists optical drive letters and writes through Windows IMAPI2. It uses a closed data session for measurements and [track-at-once audio](https://learn.microsoft.com/en-us/windows/win32/api/imapi2/nn-imapi2-idiscformat2trackatonce) for artwork. The recorder must support the selected mode. Raw exports remain big-endian. Direct writes use the sample order required by the platform.
+
+For **Create measurement disc**, **Check timing** and **Measure**, install Git and uv for Windows. Run these commands from the folder containing `cd-art.exe` in PowerShell. Keep the virtual environment there. Calibration from a saved summary or spokes and writing artwork work without Python.
+
+```powershell
+uv venv --python 3.12 probe
+uv pip install --python .\probe\Scripts\python.exe 'git+https://github.com/Ashley-QwQ/disc-probe.git@f71fea1e6d545f8fd985b1232c6b974605f646d4'
+```
+
+Select the drive letter and close other disc software. If the drive is missing, use **Refresh**. Windows hardware writes remain unverified. Check spokes on a spare disc when switching recorders or write modes.
 
 ## Measured CD-R profile
 
-Under **Write**, choose **CD-R 97-17-06 (measured)**. The **Angle correction active** indicator confirms the embedded curve is in use. This profile came from one batch with ATIP `97:17:06` and lead-out `79:59:74` on a PLDS DA8AESH. The reference burns used 79 minutes at 16×. Match the media and use a supported speed. Other batches can differ even with the same ATIP.
+Under **Write**, choose **CD-R 97-17-06 (photo tuned)** to try a +0.133 byte first-turn adjustment estimated from a photographed burn. **CD-R 97-17-06 (measured)** retains the original fit. Both use the same pitch curve. The **Angle correction active** indicator confirms the embedded curve is in use. This profile came from one batch with ATIP `97:17:06` and lead-out `79:59:74` on a PLDS DA8AESH. The reference burns used 79 minutes at 16×. Match the media and use a supported speed. Other batches can differ even with the same ATIP.
 
 ## Make a disc
 
@@ -62,10 +73,12 @@ The app checks file length and recorder exit status. It cannot verify how the ph
 
 ## Calibrate an unknown batch
 
-1. Insert a blank 80-minute CD. **Calibrate → Create measurement disc** prepares 355,500 random-data sectors and writes Mode 2 Form 1 with `cdrecord -dao -xa`. This consumes one disc.
+1. Insert a blank 80-minute CD. **Calibrate → Create measurement disc** prepares 355,500 random-data sectors and writes them using IMAPI2 on Windows or `cdrecord -dao -xa` on Linux. This consumes one disc.
 2. Reinsert that data disc. **Check timing** looks for constant angular velocity (CAV). Try another read speed if necessary. **Measure** uses the same speed and applies the resulting geometry. **Import disc-probe summary** accepts an existing complete CD data `summary.json`. Simulations, interrupted runs and audio fits are rejected.
 3. Select **Calibration spokes** in Artwork. Burn another blank from the same batch at full length. Follow a spoke from 27 to 55 mm radius and estimate how far it turns. Enter the signed angle in Calibrate and apply the correction. If twist increases, undo the correction and try the opposite sign. This approximation depends on the disc geometry. Use **Contrast rings** to check visibility independently of angle.
 4. Retest on fresh media and save the tuned profile under Write. Keep measurements and blanks from different batches separate.
+
+With the local `probe` environment above, CD Art spaces the first two geometry samples at two and four turns when plain reads show at least eight sectors of read-ahead. This keeps short reads out of the PLDS drive’s cache. The standalone PATH fallback uses disc-probe defaults.
 
 ### Variable pitch
 
@@ -83,7 +96,7 @@ make -j4
 QT_QPA_PLATFORM=offscreen ./cd-art-tests
 ```
 
-Set `FULL_RENDER=1` for a full 79-minute render with a fake recorder. Tests never require a drive. Hardware compatibility and final image quality still need a physical trial.
+On Linux, set `FULL_RENDER=1` for a full 79-minute render with a fake recorder. Tests never require a drive. Hardware compatibility and final image quality still need a physical trial.
 
 ## Credits
 

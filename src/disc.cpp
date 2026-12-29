@@ -58,3 +58,21 @@ int blankCapacity(const QString &report) {
         return 0;
     return qMax(0, field("Remaining writable size").toInt());
 }
+
+bool isDataCd(const QByteArray &info) {
+    const auto root = QJsonDocument::fromJson(info).object();
+    const auto type = root["configuration"]["parsed"]["current_profile_name"].toString();
+    if (type != "CD-R" && type != "CD-RW" && type != "CD-ROM")
+        return false;
+    const auto tracks = root["toc"]["parsed"]["tracks"].toArray();
+    bool found = false;
+    for (auto item : tracks) {
+        const auto track = item.toObject();
+        if (track["track"].toInt() == 170)
+            continue;
+        if (!track["data"].toBool() || track["track"].toInt() < 1)
+            return false;
+        found = true;
+    }
+    return found;
+}

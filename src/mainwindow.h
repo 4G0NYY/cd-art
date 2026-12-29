@@ -37,6 +37,8 @@ private:
     void finish(QString text);
     void run(QString program, QStringList args, std::function<void(QString)> done);
     void inspect(bool burn = false, bool data = false);
+    void confirmWrite(int capacity, bool data);
+    void scanGeometry(bool timing);
     void exportTrack(bool burn);
     void prepareDisc();
     void measure(bool timing);

@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>src/measure.py</file>
         <file>profiles/97-17-06.json</file>
     </qresource>
 </RCC>

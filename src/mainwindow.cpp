@@ -1,6 +1,9 @@
 // Based on CDImage by arduinocelentano, Copyright (C) 2008-2022
 #include "mainwindow.h"
 #include <cmath>
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 static QLabel *hint(QString text) {
     auto label = new QLabel(text);
@@ -60,8 +63,16 @@ MainWindow::MainWindow() {
     drive->setObjectName("recorder");
     auto scan = [this] {
         drive->clear();
+#ifdef Q_OS_WIN
+        for (const auto &root : QDir::drives()) {
+            auto path = QDir::toNativeSeparators(root.absoluteFilePath());
+            if (GetDriveTypeW(reinterpret_cast<LPCWSTR>(path.utf16())) == DRIVE_CDROM)
+                drive->addItem(path.left(2));
+        }
+#else
         for (QString name : QDir("/dev").entryList({"sr[0-9]*"}, QDir::System))
             drive->addItem("/dev/" + name);
+#endif
         if (!drive->count())
             drive->setPlaceholderText("No drive");
         else
@@ -108,7 +119,11 @@ MainWindow::MainWindow() {
             render.cancel();
     });
     connect(&render, &QFutureWatcher<QString>::progressValueChanged, bar, &QProgressBar::setValue);
-    probe = QCoreApplication::applicationDirPath() + "/probe/bin/disc-probe";
+#ifdef Q_OS_WIN
+    probe = QCoreApplication::applicationDirPath() + "/probe/Scripts/python.exe";
+#else
+    probe = QCoreApplication::applicationDirPath() + "/probe/bin/python";
+#endif
     if (!QFileInfo(probe).isExecutable())
         probe = "disc-probe";
     results = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
@@ -251,9 +266,14 @@ void MainWindow::writeTab() {
     if (preset.open(QIODevice::ReadOnly)) {
         auto data = QJsonDocument::fromJson(preset.readAll()).object();
         auto correction = AngleCurve::parse(data["spline"].toObject());
-        if (correction)
-            add("CD-R 97-17-06 (measured)", {data["first"].toDouble(), data["delta"].toDouble(),
-                                             data["radius"].toDouble(), *correction});
+        if (correction) {
+            Geometry measured{data["first"].toDouble(), data["delta"].toDouble(),
+                              data["radius"].toDouble(), *correction};
+            auto tuned = measured;
+            tuned.first += data["photoFirstOffset"].toDouble();
+            add("CD-R 97-17-06 (photo tuned)", tuned);
+            add("CD-R 97-17-06 (measured)", measured);
+        }
     }
     QSettings saved;
     saved.beginGroup("profiles");

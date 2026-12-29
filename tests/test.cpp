@@ -30,6 +30,11 @@ private slots:
         auto preview = window.findChild<CDPreview *>();
         QVERIFY(preview);
         QCOMPARE(preview->inner, 25.06609);
+        auto tuned = profiles->findText("CD-R 97-17-06 (photo tuned)");
+        QVERIFY(tuned >= 0);
+        auto adjusted = profiles->itemData(tuned).toList();
+        QCOMPARE(adjusted[0].toDouble(), data[0].toDouble() + 0.133);
+        QCOMPARE(adjusted.mid(1), data.mid(1));
     }
     void capacity() {
         QCOMPARE(blankCapacity(blank), 359849);
@@ -77,7 +82,7 @@ private slots:
         split.fill(0);
         memset(split.bits(), 255, 1500 * split.bytesPerLine());
         auto path = tmp.filePath("corrected.raw");
-        auto job = QtConcurrent::run(renderTrack, split, *g, 2, false, path);
+        auto job = QtConcurrent::run(renderTrack, split, *g, 2, false, path, QSysInfo::BigEndian);
         QCOMPARE(job.result(), QString());
         QFile file(path);
         QVERIFY(file.open(QFile::ReadOnly));
@@ -103,7 +108,7 @@ private slots:
         white.fill(255);
         Geometry g{23347.02, 1.3899902, 25.2766};
         auto path = tmp.filePath("test.raw");
-        auto job = QtConcurrent::run(renderTrack, white, g, 4, false, path);
+        auto job = QtConcurrent::run(renderTrack, white, g, 4, false, path, QSysInfo::BigEndian);
         QCOMPARE(job.result(), QString());
         QFile file(path);
         QVERIFY(file.open(QFile::ReadOnly));
@@ -111,14 +116,46 @@ private slots:
         QCOMPARE(bytes.size(), 4 * 2352);
         QCOMPARE(bytes.right(2352), QByteArray(2352, '\xaa'));
         file.close();
-        auto canceled = QtConcurrent::run(renderTrack, white, g, 355500, true, path);
+        auto canceled =
+            QtConcurrent::run(renderTrack, white, g, 355500, true, path, QSysInfo::BigEndian);
         canceled.cancel();
         canceled.waitForFinished();
         QVERIFY(file.open(QFile::ReadOnly));
         QCOMPARE(file.readAll(), bytes);
-        auto failure = QtConcurrent::run(renderTrack, white, g, 4, false, tmp.path());
+        auto failure =
+            QtConcurrent::run(renderTrack, white, g, 4, false, tmp.path(), QSysInfo::BigEndian);
         QVERIFY(!failure.result().isEmpty());
     }
+    void measurementMedia() {
+        QByteArray cd =
+            R"({"configuration":{"parsed":{"current_profile_name":"CD-R"}},"toc":{"parsed":{"tracks":[{"track":1,"data":true},{"track":170}]}}})";
+        QVERIFY(isDataCd(cd));
+        QVERIFY(!isDataCd(QByteArray(cd).replace("true", "false")));
+        QVERIFY(!isDataCd(QByteArray(cd).replace("CD-R", "DVD-R")));
+        QVERIFY(!isDataCd(QByteArray(cd).replace("\"track\":1,", "\"track\":170,")));
+        QVERIFY(!isDataCd("{}"));
+    }
+    void sampleOrder() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QImage art(3000, 3000, QImage::Format_Grayscale8);
+        art.fill(127);
+        Geometry g{23347.02, 1.3899902, 25.2766};
+        QByteArray audio[2];
+        for (auto order : {QSysInfo::BigEndian, QSysInfo::LittleEndian}) {
+            auto path = dir.filePath("track");
+            auto job = QtConcurrent::run(renderTrack, art, g, 32, true, path, order);
+            QCOMPARE(job.result(), QString());
+            QFile file(path);
+            QVERIFY(file.open(QFile::ReadOnly));
+            audio[order] = file.readAll();
+        }
+        QVERIFY(audio[0] != audio[1]);
+        for (int i = 0; i < audio[0].size(); i += 2)
+            std::swap(audio[0][i], audio[0][i + 1]);
+        QCOMPARE(audio[0], audio[1]);
+    }
+#ifndef Q_OS_WIN
     void recorder() {
         QTemporaryDir bin;
         QVERIFY(bin.isValid());
@@ -160,6 +197,7 @@ private slots:
         QVERIFY2(args.open(QFile::ReadOnly), qPrintable(w.findChild<QPlainTextEdit *>()->toPlainText()));
         QVERIFY(args.readAll().startsWith("-v dev=/dev/fake speed=10 -dao -audio /"));
     }
+#endif
 };
 QTEST_MAIN(Tests)
 #include "test.moc"

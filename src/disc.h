@@ -9,3 +9,4 @@ struct Geometry {
 };
 std::optional<Geometry> measurement(const QByteArray &json, const QByteArray &correction = {});
 int blankCapacity(const QString &report);
+bool isDataCd(const QByteArray &info);
