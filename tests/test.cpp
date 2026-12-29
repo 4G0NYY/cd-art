@@ -8,6 +8,29 @@ class Tests : public QObject {
     const QByteArray blank = "Mounted media type:       CD-R\ndisk status:              "
                              "empty\nRemaining writable size:            359849\n";
 private slots:
+    void builtInProfile() {
+        QStandardPaths::setTestModeEnabled(true);
+        MainWindow window;
+        auto profiles = window.findChild<QComboBox *>("profiles");
+        QVERIFY(profiles);
+        int index = profiles->findText("CD-R 97-17-06 (measured)");
+        QVERIFY(index >= 0);
+        profiles->setCurrentIndex(index);
+        profiles->activated(index);
+        auto data = profiles->currentData().toList();
+        QCOMPARE(data.size(), 4);
+        QCOMPARE(data[0].toDouble(), 23152.436277595534);
+        QCOMPARE(data[1].toDouble(), 1.3820185700273255);
+        QCOMPARE(data[2].toDouble(), 25.066086399020534);
+        auto curve = AngleCurve::parse(QJsonDocument::fromJson(data[3].toByteArray()).object());
+        QVERIFY(curve);
+        QVERIFY(qAbs(curve->degrees(32) - 19.3171880436) < 1e-8);
+        QVERIFY(qAbs(curve->degrees(42) + 9.1709440128) < 1e-8);
+        QVERIFY(qAbs(curve->degrees(54) - 3.5747405304) < 1e-8);
+        auto preview = window.findChild<CDPreview *>();
+        QVERIFY(preview);
+        QCOMPARE(preview->inner, 25.06609);
+    }
     void capacity() {
         QCOMPARE(blankCapacity(blank), 359849);
         QCOMPARE(blankCapacity(QByteArray(blank).replace("CD-R", "CD-RW")), 359849);

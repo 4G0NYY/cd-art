@@ -1,5 +1,6 @@
 // Based on CDImage by arduinocelentano, Copyright (C) 2008-2022
 #include "mainwindow.h"
+#include <cmath>
 
 static QLabel *hint(QString text) {
     auto label = new QLabel(text);
@@ -233,6 +234,7 @@ void MainWindow::writeTab() {
     auto box = new QVBoxLayout(page);
     box->setSpacing(8);
     box->addWidget(hint("Disc profile"));
+    profiles->setObjectName("profiles");
     box->addWidget(profiles);
     auto add = [this](QString name, Geometry g) {
         QVariantList values{g.first, g.delta, g.radius};
@@ -245,10 +247,23 @@ void MainWindow::writeTab() {
     add("Verbatim CD-RW 8–10× · SERL 2", {22951.07, 1.3865958, 24.5});
     add("eProformance CD-RW · Prodisc", {22936.085, 1.38314, 24.5});
     add("TDK CD-RW · High Speed", {23000.145, 1.38659775, 24.5});
+    QFile preset(":/profiles/97-17-06.json");
+    if (preset.open(QIODevice::ReadOnly)) {
+        auto data = QJsonDocument::fromJson(preset.readAll()).object();
+        auto correction = AngleCurve::parse(data["spline"].toObject());
+        if (correction)
+            add("CD-R 97-17-06 (measured)", {data["first"].toDouble(), data["delta"].toDouble(),
+                                             data["radius"].toDouble(), *correction});
+    }
     QSettings saved;
     saved.beginGroup("profiles");
-    for (auto name : saved.childKeys())
-        profiles->addItem(name, saved.value(name));
+    for (auto name : saved.childKeys()) {
+        auto values = saved.value(name);
+        int index = profiles->findText(name);
+        if (index >= 0 && profiles->itemData(index) == values)
+            continue;
+        profiles->addItem(index < 0 ? name : name + " (saved)", values);
+    }
     profiles->setPlaceholderText("Custom geometry");
     auto form = new QFormLayout;
     box->addLayout(form);

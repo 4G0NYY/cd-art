@@ -1,12 +1,12 @@
 # CD Art
 
-Compose visible artwork for the recording side of a CD-R or blank CD-RW. This Linux desktop fork of [CDImage](https://github.com/arduinocelentano/cdimage) combines a Qt 6 editor, drive measurements, disc profiles, raw track export and writing.
+Compose visible artwork for the recording side of a CD-R or blank CD-RW. This desktop fork of [CDImage](https://github.com/arduinocelentano/cdimage) combines a Qt 6 editor, drive measurements, disc profiles, raw track export and writing.
 
 **Never play an artwork disc or its raw track. The audio encodes the image as loud noise.**
 
 ![CD Art showing the built-in Midnight coast design](demo.png)
 
-## Build and run
+## Build and run on Linux
 
 Install a C++20 compiler, Make and Qt 6 Base with qmake, Widgets and Concurrent. Drive operations require cdrtools `cdrecord` with MMC media reporting and access to the recorder at `/dev/srN`. Close other recording software before querying the drive.
 
@@ -22,6 +22,34 @@ For drive measurements, install [disc-probe](https://github.com/Ashley-QwQ/disc-
 uv venv build/probe
 uv pip install --python build/probe/bin/python 'git+https://github.com/Ashley-QwQ/disc-probe.git@f71fea1e6d545f8fd985b1232c6b974605f646d4'
 ```
+
+## Build on Windows
+
+Use the [Qt Online Installer](https://www.qt.io/download-qt-installer) to install Qt Creator, a [Qt 6 desktop kit for Windows](https://doc.qt.io/qt-6/windows.html) with MinGW 64-bit and the matching MinGW toolchain. Qt Base includes Widgets, Concurrent and qmake. Use a C++20-capable kit.
+
+In Qt Creator, open `cdimage.pro`, select the Desktop Qt 6 MinGW 64-bit kit, click **Configure Project**, then build and run in **Release** mode.
+
+For a command-line build, open the matching Qt MinGW command prompt at the repository root. If the Qt prompt is missing, run the kit’s `bin\qtenv2.bat` from Command Prompt and add the matching MinGW `bin` folder to PATH. Check that `qmake`, `g++` and `mingw32-make` come from that kit.
+
+```bat
+mkdir build\windows
+cd build\windows
+qmake ..\..\cdimage.pro "CONFIG+=release" "CONFIG-=debug_and_release" "DESTDIR=bin"
+mingw32-make -j4
+bin\cd-art.exe
+```
+
+To run outside the Qt prompt, use [windeployqt](https://doc.qt.io/qt-6/windows-deployment.html) from that same build directory. Keep the resulting DLLs and plugin folders beside the executable.
+
+```bat
+windeployqt --release bin\cd-art.exe
+```
+
+On Windows, use the editor, built-in profiles, measurement import and **Export raw track**. Direct recorder access and drive measurements currently use Linux device paths. To write an export, transfer the raw file to a recorder that accepts big-endian stereo CD audio and use disc-at-once mode. Disable normalization and other audio processing.
+
+## Measured CD-R profile
+
+Under **Write**, choose **CD-R 97-17-06 (measured)**. The **Angle correction active** indicator confirms the embedded curve is in use. This profile came from one batch with ATIP `97:17:06` and lead-out `79:59:74` on a PLDS DA8AESH. The reference burns used 79 minutes at 16×. Match the media and use a supported speed. Other batches can differ even with the same ATIP.
 
 ## Make a disc
 
@@ -41,7 +69,7 @@ The app checks file length and recorder exit status. It cannot verify how the ph
 
 ### Variable pitch
 
-If disc-probe detects a change in pitch, keep its `correction.json` beside `summary.json`. Import the summary under **Calibrate**. The preview header shows **Angle correction active** when the renderer will apply the curve. Saving a profile embeds the curve, including when you adjust the first turn for spoke alignment. Choosing a standard profile clears the curve.
+If disc-probe detects a change in pitch, keep its `correction.json` beside `summary.json`. Import the summary under **Calibrate**. The preview header shows **Angle correction active** when the renderer will apply the curve. Saving a profile embeds the curve, including when you adjust the first turn for spoke alignment. Choosing a constant-pitch profile clears the curve.
 
 CD Art requires a completed fit with matching geometry and validation results. It holds the correction at the closest endpoint beyond the measured radii. Read timing alone cannot determine the absolute track offset, so check spokes on another blank before committing artwork.
 

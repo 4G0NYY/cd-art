@@ -20,6 +20,7 @@
 #include "converter.h"
 #include <QSaveFile>
 #include <cmath>
+#include <numbers>
 #include <random>
 
 constexpr int D = 4;
@@ -75,9 +76,9 @@ void renderTrack(QPromise<QString> &job, QImage image, Geometry geometry, int se
         int count = qMin(total, int(end)) - written;
         double radius = geometry.radius + turn * pitch;
         // Image rows increase downward. Disc-probe defines positive correction counterclockwise.
-        double phase = -geometry.curve.degrees(radius) * M_PI / 180;
-        double nextPhase = -geometry.curve.degrees(radius + pitch) * M_PI / 180;
-        double angle = (2 * M_PI + nextPhase - phase) / length;
+        double phase = -geometry.curve.degrees(radius) * std::numbers::pi / 180;
+        double nextPhase = -geometry.curve.degrees(radius + pitch) * std::numbers::pi / 180;
+        double angle = (2 * std::numbers::pi + nextPhase - phase) / length;
         double cs = std::cos(angle), sn = std::sin(angle);
         double x = 25 * radius * std::cos(phase), y = 25 * radius * std::sin(phase);
         for (int i = 0; i < count; ++i) {

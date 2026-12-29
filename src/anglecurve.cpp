@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 std::optional<AngleCurve> AngleCurve::parse(QJsonObject spline) {
     AngleCurve curve;
@@ -21,7 +22,7 @@ std::optional<AngleCurve> AngleCurve::parse(QJsonObject spline) {
         curve.knots.first() != curve.knots[k] || curve.knots.last() != curve.knots[count])
         return {};
     for (int i = 0; i < count; ++i) {
-        if (!c[i].isDouble() || !std::isfinite(c[i].toDouble() * M_PI) ||
+        if (!c[i].isDouble() || !std::isfinite(c[i].toDouble() * std::numbers::pi) ||
             curve.knots[i] >= curve.knots[i + k + 1])
             return {};
         curve.coefficients.append(c[i].toDouble());

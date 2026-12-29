@@ -4,6 +4,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <cmath>
+#include <numbers>
 
 double Geometry::outer(int sectors) const {
     double a = first - delta / 2;
@@ -17,7 +18,7 @@ std::optional<Geometry> measurement(const QByteArray &json, const QByteArray &co
     if (root["simulated"].toBool() || root.contains("stopped") || fit["media"] != "cd" ||
         fit["track"] == "audio" || fit["completion_status"] != "target_reached")
         return {};
-    constexpr double scale = 2 * M_PI * 24 / 588;
+    constexpr double scale = 2 * std::numbers::pi * 24 / 588;
     double delta = scale * fit["v"].toDouble();
     double first = scale * fit["u"].toDouble() + delta / 2;
     double radius = fit["r0_mm_at_bit"].toDouble();
